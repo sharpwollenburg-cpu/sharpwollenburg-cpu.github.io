@@ -1,0 +1,166 @@
+/* Custom stylesheet for scratch.html, written from scratch (no Bootstrap) */
+
+body {
+  margin: 0;
+  background-color: #14261f;          /* custom background color */
+  color: #f4f1e8;                     /* font color */
+  font-family: Georgia, "Times New Roman", serif;  /* font family */
+  line-height: 1.6;
+}
+
+h1, h2, h3 {
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  color: #ffb612;
+}
+
+a {
+  color: #ffe08a;
+}
+
+a:hover {
+  color: #ffffff;
+}
+
+/* Div 1: top navigation bar, fixed to the top */
+#topnav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: #203731;
+  border-bottom: 2px solid #ffb612;
+  padding: 12px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+  font-family: "Trebuchet MS", Arial, sans-serif;
+}
+
+#topnav .brand {
+  font-weight: bold;
+  color: #ffb612;
+  margin-right: auto;
+}
+
+#topnav a {
+  text-decoration: none;
+}
+
+/* Div 2: header banner */
+#header {
+  text-align: center;
+  padding: 48px 20px 32px;
+}
+
+#header img {
+  width: 160px;
+  height: auto;
+}
+
+#header p {
+  color: #d6e2dc;
+  font-size: 1.15rem;
+}
+
+/* Div 3: two-column layout wrapper */
+#layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+}
+
+/* Div 4: sidebar with on-page anchors */
+#sidebar {
+  flex: 1 1 220px;
+  position: sticky;
+  top: 70px;
+  align-self: flex-start;
+  background-color: #203731;
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+
+#sidebar ul {
+  padding-left: 18px;
+}
+
+/* Div 5: main content column */
+#content {
+  flex: 3 1 560px;
+}
+
+.card {
+  background-color: #203731;
+  border-left: 4px solid #ffe08a;
+  border-radius: 10px;
+  padding: 20px 24px;
+  margin-bottom: 28px;
+}
+
+.figure-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: center;
+}
+
+.figure-row figure {
+  margin: 0;
+  text-align: center;
+  color: #d6e2dc;
+  font-size: 0.95rem;
+}
+
+.figure-row img {
+  width: 180px;
+  height: 180px;
+}
+
+/* Responsive video wrapper */
+.video-wrap {
+  position: relative;
+  width: 100%;
+  padding-top: 56.25%;
+}
+
+.video-wrap iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 8px;
+}
+
+tableau-viz {
+  display: block;
+  width: 100%;
+  min-height: 600px;
+}
+
+.app-link {
+  display: inline-block;
+  background-color: #ffb612;
+  color: #14261f;
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  font-weight: bold;
+  padding: 10px 18px;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+.app-link:hover {
+  background-color: #ffffff;
+  color: #14261f;
+}
+
+#footer {
+  text-align: center;
+  padding: 24px;
+  color: #a9bdb4;
+  border-top: 1px solid #3b5a4f;
+}
