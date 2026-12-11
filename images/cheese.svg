@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Wedge of cheese">
+  <rect width="200" height="200" rx="20" fill="#203731"/>
+  <path d="M30 130 L170 130 L170 95 L30 130 Z" fill="#e0a20f"/>
+  <path d="M30 130 L170 95 L150 60 Z" fill="#ffc72c"/>
+  <path d="M30 130 L170 130 L170 160 L30 160 Z" fill="#ffb612"/>
+  <g fill="#d18f00">
+    <circle cx="70" cy="145" r="7"/><circle cx="120" cy="150" r="5"/><circle cx="150" cy="142" r="6"/>
+    <circle cx="125" cy="95" r="6"/><circle cx="95" cy="112" r="4"/>
+  </g>
+</svg>
