@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Frozen Tundra Kicker</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #14261f;
+    color: #f4f1e8;
+    font-family: "Trebuchet MS", Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  header {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 20px;
+    background: #203731;
+    border-bottom: 3px solid #ffb612;
+  }
+  header h1 { margin: 0; font-size: 1.3rem; color: #ffb612; }
+  header a { color: #ffe08a; text-decoration: none; margin-left: 16px; }
+  header a:hover { color: #fff; }
+  #hud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 22px;
+    justify-content: center;
+    margin: 12px 0 8px;
+  }
+  #hud b { color: #ffb612; }
+  canvas {
+    border: 3px solid #203731;
+    border-radius: 8px;
+    max-width: 96vw;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  #msg { min-height: 1.6em; margin: 10px; font-size: 1.15rem; text-align: center; }
+  #help { color: #d6e2dc; font-size: 0.9rem; text-align: center; max-width: 760px; margin: 0 16px 24px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Frozen Tundra Kicker</h1>
+  <nav>
+    <a href="scratch.html">Back to Packers page</a>
+    <a href="../index.html">Home</a>
+  </nav>
+</header>
+
+<div id="hud">
+  <span>Distance: <b id="dist">25</b> yd</span>
+  <span>Score: <b id="score">0</b></span>
+  <span>Best: <b id="best">0</b></span>
+  <span>Misses left: <b id="lives">3</b></span>
+  <span>Weather: <b id="weather">Clear</b></span>
+</div>
+
+<canvas id="c" width="800" height="500"></canvas>
+<div id="msg">Click, tap, or press Space to start.</div>
+<div id="help">Click once to lock your aim, then again to lock your power. Wind pushes the ball sideways, so aim into it. Over-kicking past the red zone can shank the ball. Every make moves you 5 yards back and the snow gets heavier. Three misses and the game is over.</div>
+
+<script>
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const W = c.width, H = c.height;
+const HORIZON = 175, FOCAL = 420, CAM_H = 2.2, CAM_BACK = 4;
+const G = 10.73;               // gravity in yards per second squared
+const HALF_WIDTH = 3.08;       // half of 18.5 ft uprights, in yards
+const BAR = 3.33;              // 10 ft crossbar, in yards
+
+let state = 'start', distance = 25, score = 0, lives = 3, best = 0, makes = 0;
+let aim = 0, aimDir = 1, power = 0, powerDir = 1, aimLocked = 0;
+let ball = null, wind = 0, snow = [], resultTimer = 0;
+
+try { best = parseInt(localStorage.getItem('kickerBest') || '0', 10) || 0; } catch (e) { best = 0; }
+
+function project(x, y, z) {
+  const depth = z + CAM_BACK;
+  const s = FOCAL / depth;
+  return { x: W / 2 + x * s, y: HORIZON + (CAM_H - y) * s, s };
+}
+
+function weatherName() {
+  if (makes >= 6) return 'Blizzard';
+  if (makes >= 3) return 'Snow';
+  if (makes >= 1) return 'Flurries';
+  return 'Clear';
+}
+
+function newKick() {
+  const maxWind = 1 + makes * 0.6;
+  wind = +(((Math.random() * 2) - 1) * maxWind).toFixed(1);
+  aim = 0; aimDir = 1; power = 0; powerDir = 1;
+  ball = null;
+  state = 'aim';
+  const flakes = [0, 40, 80, 140, 140, 140, 260][Math.min(makes, 6)];
+  while (snow.length < flakes) snow.push(newFlake(true));
+  snow.length = Math.min(snow.length, flakes);
+  setMsg('Lock your aim.');
+  updateHud();
+}
+
+function newFlake(anyY) {
+  return { x: Math.random() * W, y: anyY ? Math.random() * H : -5, r: 1 + Math.random() * 2, v: 0.6 + Math.random() * 1.2 };
+}
+
+function setMsg(t, color) {
+  const m = document.getElementById('msg');
+  m.textContent = t; m.style.color = color || '#f4f1e8';
+}
+
+function updateHud() {
+  document.getElementById('dist').textContent = distance;
+  document.getElementById('score').textContent = score;
+  document.getElementById('best').textContent = best;
+  document.getElementById('lives').textContent = lives;
+  document.getElementById('weather').textContent = weatherName();
+}
+
+function press() {
+  if (state === 'start' || state === 'over') {
+    distance = 25; score = 0; lives = 3; makes = 0; snow = [];
+    newKick();
+  } else if (state === 'aim') {
+    aimLocked = aim; state = 'power'; setMsg('Lock your power.');
+  } else if (state === 'power') {
+    kick();
+  } else if (state === 'result' && resultTimer <= 0) {
+    if (lives <= 0) { state = 'over'; } else newKick();
+  }
+}
+
+function kick() {
+  const speed = 14 + power * 14;                 // yards per second
+  const elev = 40 * Math.PI / 180;
+  let side = aimLocked * 0.22;                   // radians, about 12.6 degrees max
+  if (power > 0.92) side += (Math.random() - 0.5) * 0.35;  // shank risk
+  const horiz = speed * Math.cos(elev);
+  ball = {
+    x: 0, y: 0.3, z: 0,
+    vx: horiz * Math.sin(side),
+    vy: speed * Math.sin(elev),
+    vz: horiz * Math.cos(side),
+    spin: 0, trail: []
+  };
+  state = 'flight';
+  setMsg('');
+}
+
+function finish(good, reason) {
+  if (good) {
+    const pts = distance * (1 + Math.floor(makes / 3));
+    score += pts; makes++;
+    setMsg(`It's good from ${distance}! +${pts}. Click for the next kick.`, '#9be7a1');
+    distance = Math.min(60, distance + 5);
+  } else {
+    lives--;
+    setMsg(lives > 0 ? `No good: ${reason}. Click to try again.` : `No good: ${reason}. Game over with ${score} points. Click to play again.`, '#ff9a8a');
+  }
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('kickerBest', String(best)); } catch (e) {}
+  }
+  state = 'result';
+  resultTimer = 30;
+  updateHud();
+}
+
+function update(dt) {
+  if (state === 'aim') {
+    aim += aimDir * dt * 1.6;
+    if (aim > 1) { aim = 1; aimDir = -1; }
+    if (aim < -1) { aim = -1; aimDir = 1; }
+  } else if (state === 'power') {
+    power += powerDir * dt * (1.1 + makes * 0.08);
+    if (power > 1) { power = 1; powerDir = -1; }
+    if (power < 0) { power = 0; powerDir = 1; }
+  } else if (state === 'flight') {
+    const prevZ = ball.z, prevX = ball.x, prevY = ball.y;
+    ball.vx += wind * 0.25 * dt;
+    ball.vy -= G * dt;
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
+    ball.spin += dt * 14;
+    ball.trail.push({ x: ball.x, y: ball.y, z: ball.z });
+    if (ball.trail.length > 14) ball.trail.shift();
+    if (prevZ < distance && ball.z >= distance) {
+      const t = (distance - prevZ) / (ball.z - prevZ);
+      const xAt = prevX + (ball.x - prevX) * t;
+      const yAt = prevY + (ball.y - prevY) * t;
+      if (yAt < BAR) finish(false, yAt < 0 ? 'short' : 'hit the crossbar or under it');
+      else if (Math.abs(xAt) > HALF_WIDTH) finish(false, xAt > 0 ? 'wide right' : 'wide left');
+      else finish(true);
+    } else if (ball.y <= 0 && ball.z < distance) {
+      finish(false, 'short');
+    }
+  } else if (state === 'result') {
+    resultTimer--;
+    if (ball && ball.y > 0) {
+      ball.vy -= G * dt; ball.vx += wind * 0.25 * dt;
+      ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt; ball.spin += dt * 14;
+    }
+  }
+  snow.forEach(f => {
+    f.y += f.v; f.x += wind * 0.4 + Math.sin(f.y / 30) * 0.3;
+    if (f.y > H) Object.assign(f, newFlake(false));
+    if (f.x > W) f.x -= W;
+    if (f.x < 0) f.x += W;
+  });
+}
+
+function drawField() {
+  // Night sky
+  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
+  sky.addColorStop(0, '#0a1420'); sky.addColorStop(1, '#2b3d4f');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, HORIZON);
+
+  // Stands
+  ctx.fillStyle = '#1e2a26'; ctx.fillRect(0, HORIZON - 55, W, 55);
+  for (let i = 0; i < 260; i++) {
+    const px = (i * 53) % W, py = HORIZON - 50 + ((i * 37) % 45);
+    ctx.fillStyle = i % 3 === 0 ? '#ffb612' : i % 3 === 1 ? '#2f6b4f' : '#d6e2dc';
+    ctx.fillRect(px, py, 3, 3);
+  }
+  // Light towers
+  [[90, 30], [W - 90, 30]].forEach(([lx, ly]) => {
+    ctx.fillStyle = '#3b4a55'; ctx.fillRect(lx - 3, ly, 6, HORIZON - 55 - ly);
+    ctx.fillStyle = '#fff8d6'; ctx.fillRect(lx - 22, ly - 10, 44, 12);
+    const glow = ctx.createRadialGradient(lx, ly - 4, 2, lx, ly - 4, 70);
+    glow.addColorStop(0, 'rgba(255,248,214,0.35)'); glow.addColorStop(1, 'rgba(255,248,214,0)');
+    ctx.fillStyle = glow; ctx.fillRect(lx - 70, ly - 74, 140, 140);
+  });
+
+  // Field
+  const snowCover = Math.min(makes, 6) / 6;
+  const r = Math.round(47 + (230 - 47) * snowCover * 0.5);
+  const g = Math.round(107 + (236 - 107) * snowCover * 0.5);
+  const b = Math.round(62 + (240 - 62) * snowCover * 0.5);
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
+  ctx.fillRect(0, HORIZON, W, H - HORIZON);
+
+  // Yard lines every 5 yards from the kick spot
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5;
+  for (let z = 0; z <= distance + 10; z += 5) {
+    const a = project(-30, 0, z), bb = project(30, 0, z);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bb.x, bb.y); ctx.stroke();
+  }
+  // Hash marks toward the posts
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  [-6, 6].forEach(x => {
+    const a = project(x, 0, -1), bb = project(x, 0, distance + 10);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bb.x, bb.y); ctx.stroke();
+  });
+}
+
+function drawPosts() {
+  const base = project(0, 0, distance);
+  const barL = project(-HALF_WIDTH, BAR, distance), barR = project(HALF_WIDTH, BAR, distance);
+  const topL = project(-HALF_WIDTH, BAR + 10, distance), topR = project(HALF_WIDTH, BAR + 10, distance);
+  ctx.strokeStyle = '#ffb612'; ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(2, base.s * 0.25);
+  ctx.beginPath();
+  ctx.moveTo(base.x, base.y); ctx.lineTo(base.x, barL.y);
+  ctx.moveTo(barL.x, barL.y); ctx.lineTo(barR.x, barR.y);
+  ctx.moveTo(barL.x, barL.y); ctx.lineTo(topL.x, topL.y);
+  ctx.moveTo(barR.x, barR.y); ctx.lineTo(topR.x, topR.y);
+  ctx.stroke();
+  // Wind ribbons on top of the uprights
+  ctx.strokeStyle = '#ff5a3c'; ctx.lineWidth = 2;
+  [topL, topR].forEach(t => {
+    ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(t.x + wind * 5, t.y + 6); ctx.stroke();
+  });
+}
+
+function drawBall() {
+  if (!ball) {
+    // Ball on the tee
+    const p = project(0, 0.3, 0);
+    drawFootball(p.x, p.y, p.s * 0.35, 0);
+    return;
+  }
+  ball.trail.forEach((t, i) => {
+    const p = project(t.x, t.y, t.z);
+    ctx.fillStyle = `rgba(255,255,255,${i / ball.trail.length * 0.25})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, p.s * 0.12), 0, Math.PI * 2); ctx.fill();
+  });
+  const sh = project(ball.x, 0, ball.z);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(sh.x, sh.y, Math.max(2, sh.s * 0.3), Math.max(1, sh.s * 0.1), 0, 0, Math.PI * 2); ctx.fill();
+  const p = project(ball.x, Math.max(0, ball.y), ball.z);
+  drawFootball(p.x, p.y, Math.max(3, p.s * 0.35), ball.spin);
+}
+
+function drawFootball(x, y, size, rot) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = '#7a3f1d';
+  ctx.beginPath(); ctx.ellipse(0, 0, size, size * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, size * 0.1);
+  ctx.beginPath(); ctx.moveTo(-size * 0.4, 0); ctx.lineTo(size * 0.4, 0); ctx.stroke();
+  ctx.restore();
+}
+
+function drawMeters() {
+  // Aim meter
+  const mx = W / 2 - 150, my = H - 60, mw = 300;
+  ctx.fillStyle = 'rgba(20,38,31,0.85)'; ctx.fillRect(mx - 10, my - 26, mw + 20, 62);
+  ctx.fillStyle = '#f4f1e8'; ctx.font = '13px "Trebuchet MS", Arial, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('AIM', mx, my - 10);
+  ctx.fillStyle = '#3b5a4f'; ctx.fillRect(mx + 40, my - 20, mw - 40, 12);
+  ctx.fillStyle = '#ffb612'; ctx.fillRect(mx + 40 + (mw - 40) / 2 - 1, my - 22, 2, 16);
+  const shownAim = state === 'aim' ? aim : aimLocked;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(mx + 40 + ((shownAim + 1) / 2) * (mw - 40) - 3, my - 24, 6, 20);
+
+  ctx.fillStyle = '#f4f1e8'; ctx.fillText('POWER', mx, my + 18);
+  ctx.fillStyle = '#3b5a4f'; ctx.fillRect(mx + 40, my + 8, mw - 40, 12);
+  ctx.fillStyle = '#b3261e'; ctx.fillRect(mx + 40 + (mw - 40) * 0.92, my + 8, (mw - 40) * 0.08, 12);
+  const shownPower = state === 'aim' ? 0 : power;
+  ctx.fillStyle = '#ffb612'; ctx.fillRect(mx + 40, my + 8, (mw - 40) * Math.min(shownPower, 0.92), 12);
+  if (shownPower > 0.92) { ctx.fillStyle = '#ff5a3c'; ctx.fillRect(mx + 40 + (mw - 40) * 0.92, my + 8, (mw - 40) * (shownPower - 0.92), 12); }
+
+  // Wind readout
+  ctx.textAlign = 'right'; ctx.fillStyle = '#f4f1e8'; ctx.font = 'bold 15px "Trebuchet MS", Arial, sans-serif';
+  const arrow = wind > 0 ? '→' : wind < 0 ? '←' : '·';
+  ctx.fillText(`Wind ${arrow} ${Math.abs(wind).toFixed(1)}`, W - 16, 24);
+  ctx.textAlign = 'left';
+  ctx.fillText(`${distance}-yard attempt`, 16, 24);
+}
+
+function drawSnow() {
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  snow.forEach(f => { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); });
+}
+
+function drawOverlay(title, sub) {
+  ctx.fillStyle = 'rgba(10,20,16,0.75)'; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffb612'; ctx.font = 'bold 44px "Trebuchet MS", Arial, sans-serif';
+  ctx.fillText(title, W / 2, H / 2 - 10);
+  ctx.fillStyle = '#f4f1e8'; ctx.font = '18px "Trebuchet MS", Arial, sans-serif';
+  ctx.fillText(sub, W / 2, H / 2 + 26);
+}
+
+function draw() {
+  drawField();
+  drawPosts();
+  drawBall();
+  drawSnow();
+  if (state !== 'start' && state !== 'over') drawMeters();
+  if (state === 'start') drawOverlay('Frozen Tundra Kicker', 'Click, tap, or press Space to start');
+  if (state === 'over') drawOverlay('Game over', `Score ${score}  |  Best ${best}  |  Click to play again`);
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+c.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+window.addEventListener('keydown', e => {
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); press(); }
+});
+
+updateHud();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
